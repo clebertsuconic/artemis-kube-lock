@@ -1,0 +1,92 @@
+---
+# ServiceAccount for the Java application
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: leader-election-sa
+  namespace: default
+---
+# Role with permissions for leader election
+# Matches the permissions in the operator's config/rbac/leader_election_role.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: leader-election-role
+  namespace: default
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+# RoleBinding to grant permissions to the ServiceAccount
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: leader-election-rolebinding
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: leader-election-sa
+  namespace: default
+---
+# Example Deployment showing how to use it
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leader-election-app
+  namespace: default
+spec:
+  replicas: 3  # Multiple replicas - only one will be leader
+  selector:
+    matchLabels:
+      app: leader-election-app
+  template:
+    metadata:
+      labels:
+        app: leader-election-app
+    spec:
+      serviceAccountName: leader-election-sa
+      containers:
+      - name: app
+        image: your-registry/leader-election-app:latest
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: OPERATOR_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
